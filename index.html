@@ -182,8 +182,15 @@
     .form-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
     .hint { margin: 9px 0 0; color: var(--muted); font-size: 13px; line-height: 1.45; }
     .error { min-height: 20px; margin: 10px 0 0; color: var(--red); font-size: 14px; }
-    .sync-panel { margin-bottom: 22px; }
-    .sync-panel .section-heading { margin-top: 0; }
+    .sync-panel { margin-bottom: 16px; padding: 14px 16px; }
+    .sync-panel .section-heading { margin: 0 0 5px; }
+    .sync-panel .hint { margin: 0; font-size: 12px; }
+    .sync-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px; }
+    .sync-actions .button { min-height: 36px; padding: 7px 12px; border-radius: 10px; font-size: 13px; }
+    .sync-actions .sync-send.has-changes {
+      background: #16833c;
+      box-shadow: 0 0 0 3px #16833c2b;
+    }
 
     .dashboard-head {
       display: flex;
@@ -245,23 +252,38 @@
     }
     h2 { margin: 0; font-size: 20px; letter-spacing: -.4px; }
     .section-note { color: var(--muted); font-size: 13px; }
-    .task-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .task-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
     .task {
       display: flex;
-      min-height: 126px;
+      min-height: 88px;
       flex-direction: column;
       align-items: flex-start;
       justify-content: space-between;
-      gap: 14px;
-      padding: 18px;
+      gap: 8px;
+      padding: 13px 15px;
       color: var(--ink);
       text-align: left;
       transition: transform .12s, border-color .12s;
     }
     .task:hover { transform: translateY(-2px); border-color: #aac3ad; }
     .task:active { background: var(--green-light); }
-    .task-name { font-size: 17px; font-weight: 700; }
-    .task-price { color: var(--green); font-size: 20px; font-weight: 800; }
+    .task-name { font-size: 15px; font-weight: 700; line-height: 1.3; }
+    .task-price { color: var(--green); font-size: 17px; font-weight: 800; }
+    .chore-history { margin: 18px 0; }
+    .history-tabs { display: flex; gap: 7px; padding: 12px 14px 0; overflow-x: auto; }
+    .history-tab {
+      min-height: 38px;
+      flex: 0 0 auto;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--card);
+      color: var(--ink);
+      padding: 7px 12px;
+      font-size: 13px;
+      font-weight: 650;
+    }
+    .history-tab[aria-selected="true"] { border-color: var(--green); background: var(--green-light); color: var(--green); }
+    .history-tab .section-note { margin-left: 5px; }
     .request {
       position: relative;
       display: flex;
@@ -270,28 +292,15 @@
       gap: 18px;
       padding: 17px;
     }
-    .request.has-delete { padding-right: 58px; }
     .request + .request { margin-top: 10px; }
     .request-title { font-weight: 750; }
     .request-meta { margin-top: 5px; color: var(--muted); font-size: 13px; }
     .request-comment { margin-top: 10px; line-height: 1.45; overflow-wrap: anywhere; }
     .request-actions { display: flex; flex-shrink: 0; gap: 7px; }
     .request-rejected-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
-    .delete-request {
-      position: absolute;
-      top: 10px;
-      right: 10px;
-      display: grid;
-      width: 36px;
-      height: 36px;
-      place-items: center;
-      border: 0;
-      border-radius: 10px;
-      background: transparent;
-      color: #78827b;
-    }
-    .delete-request:hover { background: #fae9e7; color: var(--red); }
-    .delete-request:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+    .recovery-request { display: flex; align-items: flex-start; gap: 10px; padding: 11px 0; border-bottom: 1px solid var(--line); }
+    .recovery-request input { width: 18px; height: 18px; flex: 0 0 auto; margin: 2px 0 0; accent-color: var(--green); }
+    .recovery-request > span { display: grid; }
     .status { color: #815b2f; font-size: 13px; font-weight: 700; }
     .status.approved { color: var(--green); }
     .status.rejected { color: var(--red); }
@@ -385,8 +394,8 @@
     @media (max-width: 560px) {
       .shell { width: min(100% - 24px, 920px); padding-top: 17px; }
       .topbar { margin-bottom: 25px; }
-      .role-grid, .task-grid, .member-list { grid-template-columns: 1fr; }
-      .task { min-height: 100px; flex-direction: row; align-items: center; }
+      .role-grid,       .member-list { grid-template-columns: 1fr; }
+      .task { min-height: 76px; flex-direction: row; align-items: center; gap: 10px; padding: 12px; }
       .request { flex-direction: column; }
       .request-actions { width: 100%; }
       .request-actions .button { flex: 1; }
@@ -462,6 +471,7 @@
     let currentRole = "";
     let currentServerVersion = 0;
     let loginRefreshRequired = false;
+    let syncRecovery = null;
     let selectedRole = "";
     let loginSettingsOpen = false;
     let selectedLoginProfile = null;
@@ -469,7 +479,8 @@
     let currentMemberId = "";
     let addingMember = false;
     let modal = null;
-    let choreHistoryOpen = false;
+    let childHistoryPeriod = "today";
+    let parentHistoryPeriod = "today";
     let paymentHistoryOpen = false;
     let notice = "";
 
@@ -712,6 +723,7 @@
         else rememberChildProfile(state.members.find(member => member.id === currentMemberId));
         localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
         persistSyncMetadata();
+        syncRecovery = null;
         notice = "Изменения отправлены в семейную базу.";
       } catch (error) {
         console.error("Не удалось отправить изменения в семейную базу.", error);
@@ -725,6 +737,114 @@
           notice = "Сеанс сервера истёк. Ваши правки остались на устройстве. Подключитесь к интернету и войдите снова для синхронизации.";
         } else {
           notice = `Не удалось отправить изменения: ${error.message}`;
+        }
+      } finally {
+        isSyncing = false;
+        render();
+      }
+    }
+
+    async function preparePendingDeletionRecovery() {
+      if (!currentSessionToken || currentRole !== "child" || isSyncing) return;
+      isSyncing = true;
+      notice = "Проверяем актуальные семейные данные…";
+      render();
+      const token = currentSessionToken;
+      try {
+        const response = await apiCall("readState", { token });
+        if (currentSessionToken !== token) return;
+        const latest = response.state;
+        const sameLocalSection = key =>
+          JSON.stringify(state[key] || []) === JSON.stringify(latest[key] || []);
+        const unchangedSections = ["members", "tasks", "payments", "funds", "savingsRequests"]
+          .every(sameLocalSection);
+        const latestRequests = new Map(latest.requests.map(request => [request.id, request]));
+        const localRequestIds = new Set(state.requests.map(request => request.id));
+        const localNewRequests = state.requests.filter(request => !latestRequests.has(request.id));
+        const invalidLocalNewRequest = localNewRequests.some(request =>
+          request.memberId !== currentMemberId || request.status !== "pending"
+        );
+        const candidates = latest.requests.filter(request =>
+          request.memberId === currentMemberId &&
+          (request.status === "pending" || request.status === "rejected") &&
+          !localRequestIds.has(request.id)
+        );
+        syncRecovery = {
+          version: response.version,
+          state: latest,
+          candidates,
+          localNewRequests,
+          blockedReason: !unchangedSections
+            ? "На устройстве есть другие изменения, помимо заявок. Они не будут перезаписаны; сначала отправьте их отдельно или сохраните резервную копию."
+            : invalidLocalNewRequest
+              ? "Найдены новые локальные заявки, которые нельзя безопасно объединить. Изменения сохранены на устройстве."
+              : candidates.length
+                ? ""
+                : "В актуальной семейной базе не найдено ожидающих заявок, отсутствующих на этом устройстве."
+        };
+        modal = { type: "sync-recovery", error: "" };
+      } catch (error) {
+        console.error("Не удалось подготовить безопасную повторную отправку удалённых заявок.", error);
+        notice = `Не удалось проверить семейную базу: ${error.message}`;
+      } finally {
+        isSyncing = false;
+        render();
+      }
+    }
+
+    async function submitPendingDeletionRecovery(form) {
+      if (!syncRecovery || !currentSessionToken || isSyncing) return;
+      if (syncRecovery.blockedReason) {
+        modal.error = syncRecovery.blockedReason;
+        render();
+        return;
+      }
+      const selectedIds = new Set(new FormData(form).getAll("requestIds").map(String));
+      const allowedIds = new Set(syncRecovery.candidates.map(request => request.id));
+      const deletedIds = Array.from(selectedIds).filter(id => allowedIds.has(id));
+      if (!deletedIds.length) {
+        modal.error = "Выберите заявки, которые действительно нужно удалить.";
+        render();
+        return;
+      }
+
+      isSyncing = true;
+      modal.error = "";
+      notice = "Сохраняем выбранные удаления…";
+      render();
+      const token = currentSessionToken;
+      const latestRequests = syncRecovery.state.requests.filter(request => !deletedIds.includes(request.id));
+      const candidate = {
+        ...syncRecovery.state,
+        requests: latestRequests.concat(syncRecovery.localNewRequests)
+      };
+      try {
+        const response = await apiCall("syncState", {
+          token,
+          version: syncRecovery.version,
+          state: { ...candidate, pin: null }
+        });
+        if (currentSessionToken !== token) return;
+        currentServerVersion = response.version;
+        state = { ...response.state, pin: null };
+        hasUnsyncedChanges = false;
+        hasSyncConflict = false;
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        persistSyncMetadata();
+        syncRecovery = null;
+        modal = null;
+        loginRefreshRequired = false;
+        notice = "Выбранные заявки удалены из семейной базы. Остальные семейные данные сохранены.";
+      } catch (error) {
+        console.error("Не удалось отправить выбранные удаления заявок.", error);
+        if (/Данные уже изменились на другом устройстве/i.test(error.message)) {
+          hasSyncConflict = true;
+          persistSyncMetadata();
+          syncRecovery = null;
+          modal = null;
+          notice = "Семейная база снова изменилась. Обновите список заявок и повторите безопасную синхронизацию.";
+        } else if (modal) {
+          modal.error = error.message;
         }
       } finally {
         isSyncing = false;
@@ -975,6 +1095,60 @@
         : new Intl.DateTimeFormat("ru-RU", { dateStyle: "short", timeStyle: "short" }).format(date);
     }
 
+    function localDateKey(date) {
+      return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+    }
+
+    function choreHistoryPeriod(request) {
+      const requestDate = new Date(request.createdAt);
+      if (Number.isNaN(requestDate.getTime())) return "older";
+      const today = new Date();
+      const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+      const requestDay = localDateKey(requestDate);
+      if (requestDay === localDateKey(today)) return "today";
+      if (requestDay === localDateKey(yesterday)) return "yesterday";
+      return "older";
+    }
+
+    function renderChoreHistory(requests, role) {
+      const isParent = role === "parent";
+      const periods = isParent
+        ? [{ id: "today", label: "Сделано сегодня" }, { id: "older", label: "Все остальное" }]
+        : [
+          { id: "today", label: "Сделано сегодня" },
+          { id: "yesterday", label: "Сделано вчера" },
+          { id: "older", label: "Все остальное" }
+        ];
+      const selectedPeriod = isParent ? parentHistoryPeriod : childHistoryPeriod;
+      const groupedRequests = requests.map(request => ({ request, period: choreHistoryPeriod(request) }));
+      const selectedRequests = groupedRequests
+        .filter(item => item.period === selectedPeriod)
+        .map(item => item.request)
+        .sort((a, b) => (new Date(b.createdAt).getTime() || 0) - (new Date(a.createdAt).getTime() || 0));
+      const rows = selectedRequests.length ? selectedRequests.map(request => `
+        <article class="request">
+          <div>
+            <div class="request-title">${isParent ? `${escapeHtml(memberName(request.memberId))} · ` : ""}${escapeHtml(request.taskTitle)}</div>
+            <div class="request-meta">${escapeHtml(formatTimestamp(request.createdAt))} · ${money(request.price)}</div>
+            ${request.comment ? `<div class="request-comment">${escapeHtml(request.comment)}</div>` : ""}
+            <div class="request-meta status approved">Подтверждено</div>
+          </div>
+        </article>
+      `).join("") : `<div class="empty">В этой истории пока нет дел.</div>`;
+      const periodButtons = periods.map(period => {
+        const count = groupedRequests.filter(item => item.period === period.id).length;
+        return `<button type="button" class="history-tab" role="tab" data-history-role="${role}" data-history-period="${period.id}" aria-selected="${selectedPeriod === period.id}" tabindex="${selectedPeriod === period.id ? "0" : "-1"}" aria-controls="chores-history-panel-${role}">${period.label}<span class="section-note">${count}</span></button>`;
+      }).join("");
+
+      return `
+        <section class="chore-history" aria-label="История дел">
+          <div class="section-heading"><h2>История дел</h2><span class="section-note">${requests.length}</span></div>
+          <div class="history-tabs" role="tablist" aria-label="Период истории дел">${periodButtons}</div>
+          <div class="history-content" id="chores-history-panel-${role}" role="tabpanel">${rows}</div>
+        </section>
+      `;
+    }
+
     function paymentStatusLabel(status) {
       return status === "requested"
         ? "Запрошена"
@@ -1028,12 +1202,14 @@
         <section class="panel sync-panel" aria-label="Ручная синхронизация">
           <div class="section-heading"><h2>Синхронизация</h2><span class="section-note">${escapeHtml(status)}</span></div>
           <p class="hint">Отправка передаёт ваши изменения в семейную базу. Принятие загружает изменения семьи на это устройство.</p>
-          <div class="form-actions">
-            <button type="button" class="button" data-sync-send ${actionsDisabled || !localChanges ? "disabled" : ""}>Отправить изменения</button>
+          <div class="sync-actions">
+            <button type="button" class="button sync-send ${localChanges ? "has-changes" : ""}" data-sync-send ${actionsDisabled || !localChanges ? "disabled" : ""}>Отправить изменения</button>
             <button type="button" class="button secondary" data-sync-receive ${actionsDisabled || localChanges ? "disabled" : ""}>Принять изменения</button>
             ${hasSyncConflict && currentSessionToken ? `<button type="button" class="button danger" data-sync-conflict>Скачать копию и принять семейные</button>` : ""}
+            ${hasSyncConflict && currentSessionToken && currentRole === "child" ? `<button type="button" class="button secondary" data-sync-recover-deletions>Повторить отправку удалённых заявок</button>` : ""}
             ${offlineSession ? `<button type="button" class="button secondary" data-connect-online>Подключиться для обмена</button>` : ""}
           </div>
+          ${notice && !hasSyncConflict ? `<p class="hint" role="status">${escapeHtml(notice)}</p>` : ""}
           ${hasSyncConflict ? `<p class="error">Версии разошлись. Локальные правки не перезаписаны. Чтобы принять семейную версию, сначала скачайте резервную копию.</p>` : ""}
         </section>
       `;
@@ -1192,6 +1368,40 @@
     }
 
     function renderModal() {
+      if (modal?.type === "sync-recovery") {
+        const recovery = syncRecovery;
+        const error = modal.error || recovery?.blockedReason || "";
+        return `
+          <div class="modal payout-blocking" role="presentation">
+            <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+              <p class="eyebrow">Синхронизация заявок</p>
+              <h2 id="modal-title">Повторить отправку удалений?</h2>
+              <p class="intro">Семейная база изменилась после загрузки. Выберите ожидающие или отклонённые заявки, которые вы действительно удалили случайно или отправили по ошибке. Остальные свежие данные семьи будут сохранены.</p>
+              ${recovery?.candidates.length ? `
+                <form id="sync-recovery-form">
+                  <div class="field">
+                    ${recovery.candidates.map(request => `
+                      <label class="recovery-request">
+                        <input type="checkbox" name="requestIds" value="${escapeHtml(request.id)}">
+                        <span><strong>${escapeHtml(request.taskTitle)} · ${money(request.price)}</strong>
+                          <span class="request-meta">${escapeHtml(formatTimestamp(request.createdAt))}</span>
+                          ${request.comment ? `<span class="request-meta">${escapeHtml(request.comment)}</span>` : ""}
+                        </span>
+                      </label>
+                    `).join("")}
+                  </div>
+                  <p class="hint">Снимите отметку с дел, которые нужно оставить. Можно удалить только свои ожидающие или отклонённые заявки.</p>
+                  ${error ? `<p class="error" role="status">${escapeHtml(error)}</p>` : ""}
+                  <div class="form-actions"><button class="button danger" type="submit" ${recovery.blockedReason || isSyncing ? "disabled" : ""}>Сохранить выбранные удаления</button><button class="button secondary" type="button" data-close-modal>Отмена</button></div>
+                </form>
+              ` : `
+                ${error ? `<p class="error" role="status">${escapeHtml(error)}</p>` : ""}
+                <div class="form-actions"><button class="button secondary" type="button" data-close-modal>Закрыть</button></div>
+              `}
+            </section>
+          </div>
+        `;
+      }
       if (loginRefreshRequired) {
         const offline = !currentSessionToken;
         const conflict = hasUnsyncedChanges && hasSyncConflict;
@@ -1213,7 +1423,7 @@
                   ? `<button type="button" class="button" data-login-refresh-connect>Подключиться к интернету</button>`
                   : hasUnsyncedChanges
                     ? conflict
-                      ? `<button type="button" class="button danger" data-login-refresh-conflict>Скачать копию и принять семейные</button>`
+                      ? `${currentRole === "child" ? `<button type="button" class="button secondary" data-login-refresh-recover>Проверить и повторить удаление заявок</button>` : ""}<button type="button" class="button danger" data-login-refresh-conflict>Скачать копию и принять семейные</button>`
                       : `<button type="button" class="button" data-login-refresh-send ${isSyncing ? "disabled" : ""}>Отправить мои изменения</button>`
                     : `<button type="button" class="button" data-login-refresh ${isSyncing ? "disabled" : ""}>Обновить</button>`}
               </div>
@@ -1690,7 +1900,7 @@
       const approvedRequests = ownRequests.filter(request => request.status === "approved");
       const recentRequests = ownRequests.filter(request => request.status !== "approved");
       const requestHistory = recentRequests.length ? recentRequests.map(request => `
-        <article class="request ${request.status === "pending" ? "has-delete" : ""}">
+        <article class="request">
           <div>
             <div class="request-title">${escapeHtml(request.taskTitle)}</div>
             <div class="request-meta">${escapeHtml(formatTimestamp(request.createdAt))} · ${money(request.price)}</div>
@@ -1701,20 +1911,10 @@
               <button type="button" class="button secondary small" data-retry-request="${escapeHtml(request.id)}">Исправить и отправить заново</button>
               <button type="button" class="button danger small" data-delete-request="${escapeHtml(request.id)}">Удалить</button>
             </div>` : ""}
+            ${request.status === "pending" ? `<div class="request-rejected-actions"><button type="button" class="button secondary small" data-delete-request="${escapeHtml(request.id)}">Удалить, отправлено случайно</button></div>` : ""}
           </div>
-          ${request.status === "pending" ? `<button type="button" class="delete-request" data-delete-request="${escapeHtml(request.id)}" aria-label="Удалить отправленное дело" title="Удалить заявку"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="m19 6-1 14H6L5 6"/><path d="M10 11v5M14 11v5"/></svg></button>` : ""}
         </article>
       `).join("") : `<div class="empty">Нет дел, ожидающих проверки или отклонённых родителем.</div>`;
-      const confirmedHistory = approvedRequests.length ? approvedRequests.map(request => `
-        <article class="request">
-          <div>
-            <div class="request-title">${escapeHtml(request.taskTitle)}</div>
-            <div class="request-meta">${escapeHtml(formatTimestamp(request.createdAt))} · ${money(request.price)}</div>
-            ${request.comment ? `<div class="request-comment">${escapeHtml(request.comment)}</div>` : ""}
-            <div class="request-meta status approved">Подтверждено</div>
-          </div>
-        </article>
-      `).join("") : `<div class="empty">Подтверждённых дел пока нет.</div>`;
       const unconfirmedPayment = state.payments.find(payment =>
         payment.memberId === member.id && payment.status === "awaiting_child_confirmation"
       );
@@ -1759,10 +1959,7 @@
         <div class="task-grid">${tasks || `<div class="empty">Пока нет доступных дел.</div>`}</div>
         <div class="section-heading"><h2>Мои отметки</h2></div>
         <div>${requestHistory}</div>
-        <details class="history chores-history" id="chores-history" ${choreHistoryOpen ? "open" : ""}>
-          <summary>История дел <span class="section-note">${approvedRequests.length}</span></summary>
-          <div class="history-content">${confirmedHistory}</div>
-        </details>
+        ${renderChoreHistory(approvedRequests, "child")}
         ${renderPaymentHistory(member.id, false)}
       `;
     }
@@ -1771,6 +1968,7 @@
       const pending = state.requests.filter(request => request.status === "pending").slice().reverse();
       const payoutRequests = state.payments.filter(payment => payment.status === "requested").slice().reverse();
       const savingsPayoutRequests = state.savingsRequests.filter(request => request.status === "requested").slice().reverse();
+      const approvedRequests = state.requests.filter(request => request.status === "approved");
       const requestsHtml = pending.length ? pending.map(request => `
         <article class="request">
           <div>
@@ -1865,6 +2063,7 @@
         <div class="section-heading"><h2>Запросы на выплату</h2><span class="section-note">${payoutRequests.length + savingsPayoutRequests.length}</span></div>
         <div class="request-list">${payoutRequests.length ? payoutHtml : ""}${savingsPayoutHtml}${payoutRequests.length + savingsPayoutRequests.length ? "" : `<div class="empty">Запросов на выплату пока нет.</div>`}</div>
         ${renderPaymentHistory(member.id, true)}
+        ${renderChoreHistory(approvedRequests, "parent")}
         <div class="section-heading"><h2>Список дел</h2></div>
         <div class="member-list">${tasks}</div>
         <section class="panel" style="margin-top:14px">
@@ -1881,9 +2080,22 @@
     }
 
     document.addEventListener("toggle", event => {
-      if (event.target.id === "chores-history") choreHistoryOpen = event.target.open;
       if (event.target.id === "payment-history") paymentHistoryOpen = event.target.open;
     }, true);
+
+    document.addEventListener("keydown", event => {
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      const currentTab = event.target.closest("[data-history-period]");
+      if (!currentTab) return;
+      const tabs = Array.from(document.querySelectorAll(`[data-history-role="${currentTab.dataset.historyRole}"]`));
+      const currentIndex = tabs.indexOf(currentTab);
+      if (currentIndex < 0 || !tabs.length) return;
+      event.preventDefault();
+      const direction = event.key === "ArrowRight" ? 1 : -1;
+      const nextTab = tabs[(currentIndex + direction + tabs.length) % tabs.length];
+      nextTab.click();
+      document.querySelector(`[data-history-role="${nextTab.dataset.historyRole}"][data-history-period="${nextTab.dataset.historyPeriod}"]`)?.focus();
+    });
 
     document.addEventListener("click", event => {
       const activeMember = state.members.find(item => item.id === currentMemberId);
@@ -1894,9 +2106,16 @@
           request.memberId === activeMember.id && request.status === "awaiting_child_confirmation"
         ));
       if (loginRefreshRequired &&
-          !event.target.closest("[data-login-refresh], [data-login-refresh-send], [data-login-refresh-conflict], [data-login-refresh-connect]")) return;
+          !event.target.closest("[data-login-refresh], [data-login-refresh-send], [data-login-refresh-conflict], [data-login-refresh-connect], [data-login-refresh-recover], #sync-recovery-form")) return;
       if (paymentConfirmationRequired &&
-          !event.target.closest("#payment-confirmation-form, [data-sync-send], [data-sync-receive], [data-sync-conflict], [data-connect-online]")) return;
+          !event.target.closest("#payment-confirmation-form, [data-sync-send], [data-sync-receive], [data-sync-conflict], [data-sync-recover-deletions], [data-login-refresh-recover], [data-connect-online]")) return;
+      const historyTab = event.target.closest("[data-history-period]");
+      if (historyTab) {
+        if (historyTab.dataset.historyRole === "parent") parentHistoryPeriod = historyTab.dataset.historyPeriod;
+        else childHistoryPeriod = historyTab.dataset.historyPeriod;
+        render();
+        return;
+      }
 
       if (event.target.closest("[data-login-refresh]")) {
         receiveCloudChanges();
@@ -1910,6 +2129,11 @@
 
       if (event.target.closest("[data-login-refresh-conflict]")) {
         receiveCloudChanges(true);
+        return;
+      }
+
+      if (event.target.closest("[data-login-refresh-recover], [data-sync-recover-deletions]")) {
+        preparePendingDeletionRecovery();
         return;
       }
 
@@ -2056,7 +2280,8 @@
         currentMemberId = "";
         selectedRole = previousRole;
         modal = null;
-        choreHistoryOpen = false;
+        childHistoryPeriod = "today";
+        parentHistoryPeriod = "today";
         paymentHistoryOpen = false;
         notice = "";
         render();
@@ -2161,7 +2386,8 @@
         selectedRole = "";
         addingMember = true;
         modal = null;
-        choreHistoryOpen = false;
+        childHistoryPeriod = "today";
+        parentHistoryPeriod = "today";
         paymentHistoryOpen = false;
         notice = "";
         render();
@@ -2187,6 +2413,7 @@
 
       if (event.target.closest("[data-close-modal]")) {
         modal = null;
+        syncRecovery = null;
         render();
         return;
       }
@@ -2324,7 +2551,8 @@
           rememberChildProfile({ id: response.memberId, name: response.name, role: "child" });
         }
         persistSyncMetadata();
-        choreHistoryOpen = false;
+        childHistoryPeriod = "today";
+        parentHistoryPeriod = "today";
         paymentHistoryOpen = false;
         selectedLoginProfile = null;
         loginSettingsOpen = false;
@@ -2373,7 +2601,7 @@
     }
 
     document.addEventListener("submit", event => {
-      if (loginRefreshRequired) {
+      if (loginRefreshRequired && event.target.id !== "sync-recovery-form") {
         event.preventDefault();
         return;
       }
@@ -2384,8 +2612,15 @@
         ) || state.savingsRequests.some(request =>
           request.memberId === activeMember.id && request.status === "awaiting_child_confirmation"
         ));
-      if (paymentConfirmationRequired && event.target.id !== "payment-confirmation-form") {
+      if (paymentConfirmationRequired &&
+          event.target.id !== "payment-confirmation-form" && event.target.id !== "sync-recovery-form") {
         event.preventDefault();
+        return;
+      }
+
+      if (event.target.id === "sync-recovery-form") {
+        event.preventDefault();
+        submitPendingDeletionRecovery(event.target);
         return;
       }
 
@@ -2573,7 +2808,8 @@
       if (event.target.id === "login-form") {
         event.preventDefault();
         currentMemberId = new FormData(event.target).get("memberId");
-        choreHistoryOpen = false;
+        childHistoryPeriod = "today";
+        parentHistoryPeriod = "today";
         paymentHistoryOpen = false;
         notice = "";
         render();

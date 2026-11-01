@@ -25,7 +25,67 @@ function onOpen() {
   SpreadsheetApp.getUi()
     .createMenu("Наши дела")
     .addItem("Настроить сервер приложения", "initializeFamily")
+    .addItem("Настроить ежедневные резервные копии", "installDailySpreadsheetBackups")
     .addToUi();
+}
+
+function installDailySpreadsheetBackups() {
+  const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+  const properties = PropertiesService.getScriptProperties();
+  properties.setProperty("DAILY_BACKUP_SPREADSHEET_ID", spreadsheet.getId());
+
+  ScriptApp.getProjectTriggers()
+    .filter(trigger => trigger.getHandlerFunction() === "createDailySpreadsheetBackup")
+    .forEach(trigger => ScriptApp.deleteTrigger(trigger));
+
+  ScriptApp.newTrigger("createDailySpreadsheetBackup")
+    .timeBased()
+    .everyDays(1)
+    .atHour(21)
+    .create();
+
+  const source = DriveApp.getFileById(spreadsheet.getId());
+  for (let slot = 1; slot <= 3; slot += 1) {
+    createSpreadsheetBackupSlot_(source, properties, slot);
+  }
+  properties.setProperty(`DAILY_BACKUP_NEXT_SLOT_${spreadsheet.getId()}`, "1");
+
+  SpreadsheetApp.getUi().alert(
+    `Ежедневные резервные копии настроены. Созданы три копии таблицы; каждый вечер примерно ` +
+    `с 21:00 до 22:00 по часовому поясу проекта они будут обновляться по очереди. ` +
+    `Копии находятся в той же папке Google Диска, что и исходная таблица.`
+  );
+}
+
+function createDailySpreadsheetBackup() {
+  const properties = PropertiesService.getScriptProperties();
+  const spreadsheetId = properties.getProperty("DAILY_BACKUP_SPREADSHEET_ID");
+  if (!spreadsheetId) throw new Error("Сначала настройте ежедневные резервные копии из меню таблицы.");
+
+  const source = DriveApp.getFileById(spreadsheetId);
+  const slot = Number(properties.getProperty(`DAILY_BACKUP_NEXT_SLOT_${spreadsheetId}`) || 1);
+  createSpreadsheetBackupSlot_(source, properties, slot);
+  properties.setProperty(`DAILY_BACKUP_NEXT_SLOT_${spreadsheetId}`, String(slot % 3 + 1));
+}
+
+function createSpreadsheetBackupSlot_(source, properties, slot) {
+  const spreadsheetId = source.getId();
+  const slotKey = `DAILY_BACKUP_FILE_${spreadsheetId}_${slot}`;
+  const backupName = `${source.getName()} — резервная копия ${slot}`;
+  const parents = source.getParents();
+  const temporary = parents.hasNext()
+    ? source.makeCopy(`${backupName} — обновляется`, parents.next())
+    : source.makeCopy(`${backupName} — обновляется`);
+
+  const previousId = properties.getProperty(slotKey);
+  try {
+    temporary.setName(backupName);
+    if (previousId) DriveApp.getFileById(previousId).setTrashed(true);
+  } catch (error) {
+    temporary.setTrashed(true);
+    throw error;
+  }
+  properties.setProperty(slotKey, temporary.getId());
 }
 
 function initializeFamily() {
@@ -503,8 +563,9 @@ function validateChildState_(current, next, memberId) {
   current.requests.forEach(request => {
     const candidate = nextRequests.get(request.id);
     if (!candidate) {
-      if (request.memberId !== memberId || request.status !== "pending") {
-        throw new Error("Удалять можно только свои ожидающие заявки.");
+      if (request.memberId !== memberId ||
+          (request.status !== "pending" && request.status !== "rejected")) {
+        throw new Error("Удалять можно только свои ожидающие или отклонённые заявки.");
       }
     } else if (!sameJson_(request, candidate)) {
       throw new Error("Нельзя менять существующие заявки.");
