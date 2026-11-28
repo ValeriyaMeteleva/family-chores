@@ -917,6 +917,24 @@
       }
     }
 
+    async function saveStateAndSendToFamily() {
+      saveState();
+      if (currentSessionToken) await sendCloudChanges();
+    }
+
+    function startCloudRefreshWatcher() {
+      let refreshTimer = 0;
+      const refreshWhenClean = () => {
+        if (document.visibilityState !== "visible") return;
+        if (!currentSessionToken || isSyncing || hasUnsyncedChanges || loginRefreshRequired) return;
+        receiveCloudChanges();
+      };
+      window.addEventListener("focus", refreshWhenClean);
+      document.addEventListener("visibilitychange", refreshWhenClean);
+      refreshTimer = window.setInterval(refreshWhenClean, 30000);
+      window.addEventListener("beforeunload", () => window.clearInterval(refreshTimer));
+    }
+
     async function refreshChildProfiles() {
       if (!apiUrl) return;
       const cachedProfiles = childProfiles;
@@ -3136,12 +3154,11 @@
           return;
         }
         const pin = String(form.get("pin") || "");
-        verifyParentPin(pin).then(() => {
+        verifyParentPin(pin).then(async () => {
           payment.status = "awaiting_child_confirmation";
           payment.paidAt = new Date().toISOString();
           modal = null;
-          saveState();
-          render();
+          await saveStateAndSendToFamily();
         }).catch(error => {
           if (modal) modal.error = error.message;
           render();
@@ -3159,12 +3176,11 @@
           render();
           return;
         }
-        verifyParentPin(pin).then(() => {
+        verifyParentPin(pin).then(async () => {
           request.status = "awaiting_child_confirmation";
           request.paidAt = new Date().toISOString();
           modal = null;
-          saveState();
-          render();
+          await saveStateAndSendToFamily();
         }).catch(error => {
           if (modal) modal.error = error.message;
           render();
@@ -3209,8 +3225,7 @@
           fund.savingsBalance = Math.max(0, Math.round((Number(fund.savingsBalance) - Number(request.amount)) * 100) / 100);
           fund.savingsWithdrawn = Math.round((Number(fund.savingsWithdrawn) + Number(request.amount)) * 100) / 100;
         }
-        saveState();
-        render();
+        saveStateAndSendToFamily();
       }
     });
 
@@ -3241,6 +3256,7 @@
     }
 
     applyTheme(selectedTheme);
+    startCloudRefreshWatcher();
     render();
   </script>
 </body>
