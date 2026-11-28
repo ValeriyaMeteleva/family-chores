@@ -574,6 +574,23 @@
       localStorage.setItem(SYNC_DIRTY_KEY, String(hasUnsyncedChanges));
       localStorage.setItem(SYNC_CONFLICT_KEY, String(hasSyncConflict));
       if (currentMemberId) localStorage.setItem(SYNC_MEMBER_ID_KEY, currentMemberId);
+    }
+
+    let syncWatchdog = 0;
+
+    function armSyncWatchdog() {
+      window.clearTimeout(syncWatchdog);
+      syncWatchdog = window.setTimeout(() => {
+        if (!isSyncing) return;
+        isSyncing = false;
+        notice = "Синхронизация заняла слишком много времени. Проверьте интернет и нажмите обновление ещё раз.";
+        render();
+      }, 35000);
+    }
+
+    function disarmSyncWatchdog() {
+      window.clearTimeout(syncWatchdog);
+      syncWatchdog = 0;
       localStorage.setItem(SYNC_VERSION_KEY, String(currentServerVersion));
     }
 
@@ -702,6 +719,7 @@
     async function sendCloudChanges() {
       if (!currentSessionToken || !hasUnsyncedChanges || isSyncing) return;
       isSyncing = true;
+      armSyncWatchdog();
       notice = "Отправляем изменения в семейную базу…";
       render();
       const token = currentSessionToken;
@@ -739,6 +757,7 @@
           notice = `Не удалось отправить изменения: ${error.message}`;
         }
       } finally {
+        disarmSyncWatchdog();
         isSyncing = false;
         render();
       }
@@ -881,6 +900,7 @@
         downloadLocalBackup();
       }
       isSyncing = true;
+      armSyncWatchdog();
       notice = "Загружаем семейные изменения…";
       render();
       const token = currentSessionToken;
@@ -912,6 +932,7 @@
           notice = `Не удалось загрузить изменения: ${error.message}`;
         }
       } finally {
+        disarmSyncWatchdog();
         isSyncing = false;
         render();
       }
@@ -948,6 +969,7 @@
       }
 
       isSyncing = true;
+      armSyncWatchdog();
       notice = "Подтверждаем получение выплаты…";
       render();
 
@@ -1017,6 +1039,9 @@
           render();
         }
       }
+      disarmSyncWatchdog();
+      isSyncing = false;
+      render();
     }
 
     function startCloudRefreshWatcher() {
@@ -2227,7 +2252,7 @@
       if (loginRefreshRequired &&
           !event.target.closest("[data-login-refresh], [data-login-refresh-send], [data-login-refresh-conflict], [data-login-refresh-connect], [data-login-refresh-recover], #sync-recovery-form")) return;
       if (paymentConfirmationRequired &&
-          !event.target.closest("#payment-confirmation-form, [data-sync-send], [data-sync-receive], [data-sync-conflict], [data-sync-recover-deletions], [data-login-refresh-recover], [data-connect-online]")) return;
+          !event.target.closest("#payment-confirmation-form, [data-sync-send], [data-sync-receive], [data-sync-conflict], [data-sync-recover-deletions], [data-login-refresh], [data-login-refresh-send], [data-login-refresh-conflict], [data-login-refresh-recover], [data-connect-online]")) return;
       const historyTab = event.target.closest("[data-history-period]");
       if (historyTab) {
         if (historyTab.dataset.historyRole === "parent") parentHistoryPeriod = historyTab.dataset.historyPeriod;
