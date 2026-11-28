@@ -922,11 +922,112 @@
       if (currentSessionToken) await sendCloudChanges();
     }
 
+    async function confirmPaymentAndSync(kind, id) {
+      const activeMember = state.members.find(member => member.id === currentMemberId);
+      if (!activeMember || activeMember.role !== "child") return;
+
+      const localRecord = kind === "savings"
+        ? state.savingsRequests.find(request => request.id === id)
+        : state.payments.find(payment => payment.id === id);
+      if (!localRecord || localRecord.status !== "awaiting_child_confirmation") return;
+
+      const confirmedAt = new Date().toISOString();
+      localRecord.status = "confirmed";
+      localRecord.confirmedAt = confirmedAt;
+      saveState();
+
+      if (!currentSessionToken) {
+        if (kind === "savings") {
+          const fund = fundForMember(currentMemberId);
+          fund.savingsBalance = Math.max(0, Math.round((Number(fund.savingsBalance) - Number(localRecord.amount)) * 100) / 100);
+          fund.savingsWithdrawn = Math.round((Number(fund.savingsWithdrawn) + Number(localRecord.amount)) * 100) / 100;
+          saveState();
+        }
+        render();
+        return;
+      }
+
+      isSyncing = true;
+      notice = "Подтверждаем получение выплаты…";
+      render();
+
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        try {
+          isSyncing = true;
+          const latest = await apiCall("readState", { token: currentSessionToken });
+          if (latest.memberId !== currentMemberId) throw new Error("Сессия относится к другому профилю.");
+
+          const record = kind === "savings"
+            ? latest.state.savingsRequests.find(request =>
+              request.id === id && request.memberId === currentMemberId)
+            : latest.state.payments.find(payment =>
+              payment.id === id && payment.memberId === currentMemberId);
+          if (!record) {
+            throw new Error("Выплата уже обновлена или больше не ожидает подтверждения.");
+          }
+          if (record.status === "confirmed") {
+            currentServerVersion = latest.version;
+            state = { ...latest.state, pin: null };
+            hasUnsyncedChanges = false;
+            hasSyncConflict = false;
+            rememberChildProfile(state.members.find(member => member.id === currentMemberId));
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+            persistSyncMetadata();
+            notice = "Получение выплаты уже подтверждено.";
+            break;
+          }
+          if (record.status !== "awaiting_child_confirmation") {
+            throw new Error("Выплата уже обновлена или больше не ожидает подтверждения.");
+          }
+          record.status = "confirmed";
+          record.confirmedAt = confirmedAt;
+
+          const response = await apiCall("syncState", {
+            token: currentSessionToken,
+            version: latest.version,
+            state: { ...latest.state, pin: null }
+          });
+          currentServerVersion = response.version;
+          state = { ...response.state, pin: null };
+          hasUnsyncedChanges = false;
+          hasSyncConflict = false;
+          rememberChildProfile(state.members.find(member => member.id === currentMemberId));
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+          persistSyncMetadata();
+          notice = "Получение выплаты подтверждено.";
+          break;
+        } catch (error) {
+          if (/Сеанс истёк/i.test(error.message)) {
+            currentSessionToken = "";
+            offlineSession = true;
+            hasUnsyncedChanges = true;
+            persistSyncMetadata();
+            notice = "Подтверждение сохранено. Войдите снова для отправки в семейную базу.";
+            break;
+          }
+          if (/Данные уже изменились/i.test(error.message) && attempt < 2) continue;
+          console.error("Не удалось подтвердить получение выплаты.", error);
+          hasUnsyncedChanges = true;
+          hasSyncConflict = /Данные уже изменились/i.test(error.message);
+          persistSyncMetadata();
+          notice = `Подтверждение сохранено на устройстве, но не отправлено: ${error.message}`;
+          break;
+        } finally {
+          isSyncing = false;
+          render();
+        }
+      }
+    }
+
     function startCloudRefreshWatcher() {
       let refreshTimer = 0;
       const refreshWhenClean = () => {
         if (document.visibilityState !== "visible") return;
-        if (!currentSessionToken || isSyncing || hasUnsyncedChanges || loginRefreshRequired) return;
+        if (!currentSessionToken || isSyncing || loginRefreshRequired) return;
+        if (hasUnsyncedChanges) {
+          if (!hasSyncConflict) sendCloudChanges();
+          return;
+        }
         receiveCloudChanges();
       };
       window.addEventListener("focus", refreshWhenClean);
@@ -3218,14 +3319,7 @@
           ? state.savingsRequests.find(item => item.id === id && item.memberId === currentMemberId && item.status === "awaiting_child_confirmation")
           : state.payments.find(item => item.id === id && item.memberId === currentMemberId && item.status === "awaiting_child_confirmation");
         if (!request) return;
-        request.status = "confirmed";
-        request.confirmedAt = new Date().toISOString();
-        if (isSavings && !currentSessionToken) {
-          const fund = fundForMember(currentMemberId);
-          fund.savingsBalance = Math.max(0, Math.round((Number(fund.savingsBalance) - Number(request.amount)) * 100) / 100);
-          fund.savingsWithdrawn = Math.round((Number(fund.savingsWithdrawn) + Number(request.amount)) * 100) / 100;
-        }
-        saveStateAndSendToFamily();
+        confirmPaymentAndSync(isSavings ? "savings" : "balance", id);
       }
     });
 
